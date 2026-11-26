@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="Black">
+    <option name="sdkName" value="yun-duo-li" />
+  </component>
+  <component name="ProjectRootManager" version="2" project-jdk-name="yun-duo-li" project-jdk-type="Python SDK" />
+</project>

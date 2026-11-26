@@ -1,0 +1,938 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Git 仓库接入体检工具</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  /* ===================== 01 基础与排版（报纸简报风） ===================== */
+  :root {
+    --ink: #1a1a1a;
+    --ink-soft: #3f3f3f;
+    --muted: #70706b;
+    --rule: #dcdad4;
+    --rule-soft: #ebe9e4;
+    --paper: #ffffff;
+    --wash: #fafaf8;
+    --accent: #1f4e79;
+    --accent-dark: #163a5a;
+    --high: #b3261e;
+    --medium: #a1730a;
+    --low: #5f6368;
+    --ok: #1e6b3a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 46px 24px 60px;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", Arial, sans-serif;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; }
+
+  /* ===================== 02 顶部标题区 ===================== */
+  .masthead {
+    padding-bottom: 18px;
+    border-bottom: 3px double var(--ink);
+  }
+  .kicker {
+    font-size: 11.5px;
+    letter-spacing: 3px;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .masthead h1 {
+    font-size: 33px;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: .5px;
+    margin: 0 0 12px;
+  }
+  .lede {
+    margin: 0;
+    max-width: 840px;
+    font-size: 14.5px;
+    line-height: 1.75;
+    color: var(--ink-soft);
+  }
+  .lede-note {
+    margin: 8px 0 0;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  /* ===================== 03 区块骨架 ===================== */
+  .section {
+    margin-top: 34px;
+    padding-top: 20px;
+    border-top: 1px solid var(--rule);
+  }
+  .sec-mark {
+    font-size: 11px;
+    letter-spacing: 2.5px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  h2 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    margin: 0 0 14px;
+  }
+  h2 .sub { color: var(--muted); font-weight: 400; font-size: 12.5px; margin-left: 8px; letter-spacing: 0; }
+  .note {
+    color: var(--muted);
+    font-size: 12.5px;
+    margin-top: 6px;
+    line-height: 1.65;
+  }
+  .muted { color: var(--muted); }
+  .tiny { font-size: 12px; }
+  .gap-top { margin-top: 10px; }
+
+  /* ===================== 04 操作区 ===================== */
+  .panel {
+    background: var(--wash);
+    border: 1px solid var(--rule-soft);
+    border-radius: 2px;
+    padding: 20px 22px;
+  }
+  .field-block { margin-bottom: 16px; }
+  .field-block:last-of-type { margin-bottom: 0; }
+  .lbl {
+    display: block;
+    font-size: 12.5px;
+    letter-spacing: 1px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .field { display: flex; align-items: center; gap: 8px; }
+  .field span { color: var(--muted); font-size: 13px; white-space: nowrap; }
+  input[type="text"], input[type="password"] {
+    padding: 9px 11px;
+    border: 1px solid #d5d2cb;
+    border-radius: 2px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #fff;
+  }
+  #repo_url { width: 100%; }
+  #pat { width: 320px; max-width: 100%; }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .search button, .ai-panel button {
+    padding: 9px 20px;
+    border: 1px solid var(--accent);
+    border-radius: 2px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-family: inherit;
+    letter-spacing: .5px;
+    cursor: pointer;
+  }
+  .search button:hover, .ai-panel button:hover:not(:disabled) {
+    background: var(--accent-dark);
+    border-color: var(--accent-dark);
+  }
+  .ai-panel button:disabled {
+    background: #eeeee9;
+    border-color: #e0dfd9;
+    color: #a3a29a;
+    cursor: not-allowed;
+  }
+  .radio-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+  .radio-row label { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 14px; }
+  .alert {
+    margin-top: 14px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--high);
+    background: #fbf3f2;
+    color: #8c1d18;
+    font-size: 14px;
+  }
+
+  /* ===================== 05 扫描摘要 ===================== */
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--rule-soft);
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .stat { padding: 14px 16px 14px 0; }
+  .stat + .stat { border-left: 1px solid var(--rule-soft); padding-left: 16px; }
+  .stat .k { font-size: 11.5px; letter-spacing: 1.2px; color: var(--muted); }
+  .stat .v { font-size: 17px; font-weight: 700; margin-top: 3px; word-break: break-all; line-height: 1.45; }
+  .stat .v small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 3px; }
+  .stat .v.score { font-size: 28px; line-height: 1.15; }
+  .stat .v.score em { font-style: normal; font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 4px; }
+  .stat .v.caution { color: var(--medium); font-size: 15px; }
+  .meta-line {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    font-size: 12.5px;
+    color: var(--muted);
+  }
+  .meta-line b { color: var(--ink); font-weight: 600; }
+  .badge {
+    display: inline-block;
+    padding: 0 7px;
+    border: 1px solid var(--rule);
+    font-size: 11.5px;
+    background: var(--wash);
+    color: var(--muted);
+  }
+  .badge.cache { border-color: #cfe0d2; color: var(--ok); background: #f4faf5; }
+  .warn {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-left: 3px solid var(--medium);
+    background: #fdf8ea;
+    color: #6d4b00;
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  .warn .title { font-weight: 700; margin-bottom: 4px; }
+  .warn .detail { color: #8a6200; font-size: 12.5px; margin-top: 6px; }
+  .boundary {
+    margin-top: 14px;
+    padding: 10px 14px;
+    border: 1px solid var(--rule-soft);
+    background: var(--wash);
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.7;
+  }
+  .boundary b { color: var(--ink); font-weight: 600; }
+
+  /* ===================== 06 评分详情 ===================== */
+  .score-row { display: flex; gap: 24px; flex-wrap: wrap; align-items: center; }
+  .chart-box { width: 180px; height: 180px; position: relative; flex: 0 0 auto; }
+  .chart-box::before {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 9px solid #efeee9;
+  }
+  .chart-box canvas { position: relative; z-index: 1; }
+  .chart-center {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .chart-center .num { font-size: 30px; font-weight: 700; line-height: 1; }
+  .chart-center .unit { color: var(--muted); font-size: 11.5px; margin-top: 4px; }
+  .score-text { flex: 1 1 320px; min-width: 260px; }
+  .score-text .grade { font-size: 16px; font-weight: 700; margin-bottom: 4px; }
+  .score-text .conclusion { color: var(--muted); margin-bottom: 14px; line-height: 1.7; }
+  .grid4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
+  .mini { border-left: 2px solid var(--rule); padding: 2px 0 2px 12px; }
+  .mini span { display: block; color: var(--muted); font-size: 11.5px; letter-spacing: .5px; }
+  .mini strong { font-size: 15px; }
+
+  /* ===================== 07 表格 ===================== */
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 1px;
+    border-top: 1px solid var(--rule);
+    border-bottom: 1px solid var(--rule);
+    white-space: nowrap;
+  }
+  .doc-table th:nth-child(1) { width: 110px; }
+  .doc-table th:nth-child(2) { width: 130px; }
+  .doc-table th:nth-child(4) { width: 80px; }
+  .risk-table th:nth-child(1) { width: 132px; }
+  .risk-table th:nth-child(2) { width: 84px; }
+  .risk-table th:nth-child(3) { width: 24%; }
+  .risk-table th:nth-child(5) { width: 26%; }
+  td.path { font-family: "Consolas", "Menlo", "Courier New", monospace; font-size: 12.5px; word-break: break-all; }
+  td.path .hit { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  td.level { white-space: nowrap; }
+  .status-text { font-weight: 600; }
+  .lv-high { color: var(--high); font-weight: 700; }
+  .lv-medium { color: var(--medium); font-weight: 700; }
+  .lv-low { color: var(--low); font-weight: 600; }
+  .pts-ok { color: var(--ok); font-weight: 600; white-space: nowrap; }
+  .pts-bad { color: var(--high); font-weight: 600; white-space: nowrap; }
+  .pts-na { color: var(--muted); }
+
+  /* ===================== 08 风险清单折叠 ===================== */
+  .section-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: .5px;
+    color: var(--ink);
+  }
+  .section-head:hover .title { color: var(--accent); }
+  .section-head .count {
+    padding: 0 8px;
+    border: 1px solid var(--rule);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+    background: var(--wash);
+  }
+  .section-head .sub { color: var(--muted); font-weight: 400; font-size: 12.5px; letter-spacing: 0; }
+  .section-head .arrow { margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 400; white-space: nowrap; }
+  .risk-body { margin-top: 14px; }
+
+  /* ===================== 09 AI 接入建议 ===================== */
+  .ai-panel { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .ai-panel select {
+    padding: 9px 11px;
+    border: 1px solid #d5d2cb;
+    border-radius: 2px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--ink);
+    background: #fff;
+    max-width: 100%;
+  }
+  .ai-panel input[type="password"] { width: 280px; max-width: 100%; }
+  .ai-panel input[type="text"] { width: 220px; max-width: 100%; }
+  .ai-hint {
+    margin-top: 10px;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.65;
+    word-break: break-word;
+  }
+  .ai-hint.err { color: var(--high); }
+  .ai-out {
+    margin-top: 12px;
+    padding: 14px 16px;
+    border: 1px solid var(--rule-soft);
+    background: var(--wash);
+    white-space: normal;
+    word-break: break-word;
+    line-height: 1.8;
+  }
+  .ai-out.err {
+    background: #fbf3f2;
+    border-color: #ecd5d2;
+    color: #8c1d18;
+    white-space: pre-wrap;
+  }
+
+  /* AI 结果的极简 Markdown 排版（只渲染加粗、标题、列表、行内代码） */
+  .ai-source {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    letter-spacing: .5px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--rule-soft);
+  }
+  .ai-out p { margin: 0 0 10px; }
+  .ai-out p:last-child { margin-bottom: 0; }
+  .ai-out strong { font-weight: 700; }
+  .ai-out em { font-style: italic; }
+  .ai-out code {
+    font-family: "Consolas", "Menlo", "Courier New", monospace;
+    font-size: 12.5px;
+    background: #f2f1ec;
+    padding: 1px 4px;
+    border-radius: 2px;
+  }
+  .ai-out h3, .ai-out h4 {
+    margin: 14px 0 6px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: .5px;
+  }
+  .ai-out h3:first-child, .ai-out h4:first-child { margin-top: 0; }
+  .ai-out ul, .ai-out ol { margin: 0 0 10px 22px; padding: 0; }
+  .ai-out li { margin: 3px 0; }
+  .ai-out ul li { list-style: square; }
+  .ai-out ol li { list-style: decimal; }
+
+  /* ===================== 10 页脚 ===================== */
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    color: var(--muted);
+    font-size: 11.5px;
+    text-align: center;
+    line-height: 1.8;
+  }
+
+  @media (max-width: 720px) {
+    body { padding: 32px 16px 48px; }
+    .masthead h1 { font-size: 27px; }
+    .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .stat + .stat { padding-left: 16px; }
+    #pat { width: 100%; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ============================================================
+       顶部标题区：大标题 + 工具介绍
+  ============================================================ -->
+  <header class="masthead">
+    <div class="kicker">Repo Intake Review · 公开仓库接入体检</div>
+    <h1>Git 仓库接入体检工具</h1>
+    <p class="lede">输入公开 GitHub 仓库链接，自动扫描仓库文档、依赖、启动脚本、硬编码路径、密钥敏感风险，输出接入就绪评分与整改建议，帮助你在拉取代码之前判断它好不好跑起来。</p>
+    <p class="lede-note">备注：该分数不是代码质量分，是新人接手部署友好度。</p>
+  </header>
+
+  <!-- ============================================================
+       操作区：仓库链接 + 鉴权方式 + 扫描
+  ============================================================ -->
+  <section class="section">
+    <div class="sec-mark">操作区</div>
+    <div class="panel">
+      <form id="scanForm" class="search" method="post" action="/scan">
+        <div class="field-block">
+          <label class="lbl" for="repo_url">仓库地址</label>
+          <input type="text" id="repo_url" name="repo_url" value="{{ repo_url }}" placeholder="https://github.com/owner/repo" autocomplete="off">
+        </div>
+
+        <div class="field-block">
+          <div class="lbl">访问模式</div>
+          <div class="radio-row">
+            <label><input type="radio" name="auth_mode" id="mode_anonymous" value="anonymous" {% if auth_mode != 'pat' %}checked{% endif %}> 匿名访问</label>
+            <label><input type="radio" name="auth_mode" id="mode_pat" value="pat" {% if auth_mode =='pat' %}checked{% endif %}> 使用个人PAT访问</label>
+          </div>
+          <div id="patWrap" {% if auth_mode != 'pat' %}style="display:none"{% endif %}>
+            <div class="field gap-top">
+              <span>PAT</span>
+              <input type="password" id="pat" name="pat" value="" placeholder="github_pat_..." autocomplete="off">
+            </div>
+            <p class="note">GitHub个人访问令牌(PAT)，在GitHub账号设置页面生成，用于提升API配额，访问更稳定</p>
+          </div>
+          <p class="note">分支无需选择：自动读取仓库的 default_branch，只扫描默认分支。</p>
+        </div>
+
+        <div class="field-block">
+          <button type="submit">开始扫描</button>
+        </div>
+      </form>
+
+      {% if error %}
+        <div class="alert">{{ error }}</div>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if result %}
+  <!-- ============================================================
+       扫描结果摘要区：分支 / 文件数 / 上限状态 / 就绪度总分
+  ============================================================ -->
+  <section class="section">
+    <div class="sec-mark">扫描摘要</div>
+    <h2>本次体检简报<span class="sub">{{ result.repo }} · commit {{ result.commit_short }}</span></h2>
+
+    <div class="summary">
+      <div class="stat">
+        <div class="k">默认分支</div>
+        <div class="v">{{ result.branch }}</div>
+      </div>
+      <div class="stat">
+        <div class="k">扫描文件数</div>
+        <div class="v">{{ result.file_count }} <small>个</small></div>
+      </div>
+      <div class="stat">
+        <div class="k">扫描上限状态</div>
+        {% if result.limited %}
+          <div class="v caution">⚠️ 已触发上限</div>
+        {% else %}
+          <div class="v">完整扫描</div>
+        {% endif %}
+      </div>
+      <div class="stat">
+        <div class="k">接入就绪度</div>
+        {% if result.limited %}
+          <div class="v caution">未评分<em>（超出上限）</em></div>
+        {% else %}
+          <div class="v score">{{ result.total_score }}<em>/ 100</em></div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="meta-line">
+      <span>commit：<b>{{ result.commit_short }}</b></span>
+      <span>
+        {% if result.from_cache %}
+          <span class="badge cache">缓存命中（同 commit 直接返回）</span>
+        {% else %}
+          <span class="badge">实时扫描</span>
+        {% endif %}
+      </span>
+    </div>
+
+    {% if result.limited %}
+      <div class="warn">
+        <div class="title">⚠️ 仓库规模超出扫描上限，无法完成全仓库接入体检。</div>
+        <div>本次仅扫描到 {{ result.file_count }} 个文件，以下风险内容仅为已读取文件的参考信息，不代表整个仓库评估结果，暂不支持超大仓库完整体检。</div>
+        <div class="detail">触发原因：{{ result.limit_message }}</div>
+      </div>
+    {% else %}
+      <div class="boundary">
+        本次扫描限制：目录递归最大深度12层、文本文件总数上限2500个、单文件正文上限10240KB，任一触发即停止抓取；node_modules、.git、venv、dist、build 等依赖与构建目录整体跳过、不计入文件数；图片、压缩包、exe等二进制文件自动跳过，不做解析；本次扫描基于commit:<b>{{ result.commit_short }}</b>
+      </div>
+    {% endif %}
+  </section>
+
+  {% if not result.limited %}
+  <!-- ============================================================
+       接入就绪度详情：环形图 + 分项
+  ============================================================ -->
+  <section class="section">
+    <div class="sec-mark">评分详情</div>
+    <h2>接入就绪度</h2>
+    <div class="score-row">
+      <div class="chart-box">
+        <canvas id="scoreChart" width="180" height="180"></canvas>
+        <div class="chart-center">
+          <div class="num">{{ result.total_score }}</div>
+          <div class="unit">/ 100 分</div>
+        </div>
+      </div>
+      <div class="score-text">
+        <div class="grade">等级：{{ result.grade }}</div>
+        <div class="conclusion">{{ result.conclusion }}</div>
+        <div class="grid4">
+          <div class="mini"><span>文档分</span><strong>{{ result.doc_score }} / {{ result.doc_full }}</strong></div>
+          <div class="mini"><span>文档权重</span><strong>{{ result.doc_weight_pct }}%</strong></div>
+          <div class="mini"><span>风险得分</span><strong>{{ result.risk_contribution }} / 65</strong></div>
+          <div class="mini"><span>风险扣分</span><strong>{{ result.hardcode_deduct + result.sensitive_deduct }}</strong></div>
+        </div>
+      </div>
+    </div>
+    <div class="boundary">风险得分按文档权重折算：文档分 {{ result.doc_score }}/{{ result.doc_full }} → 权重 {{ result.doc_weight_pct }}%，原始风险分 {{ result.risk_score }}/65 折算为 {{ result.risk_contribution }}。</div>
+  </section>
+
+  <!-- ============================================================
+       文档与部署检查表
+  ============================================================ -->
+  <section class="section">
+    <div class="sec-mark">文档与部署</div>
+    <h2>文档与部署检查<span class="sub">【检测项】｜【状态】｜【对使用者的影响】</span></h2>
+    <div class="table-scroll">
+      <table class="doc-table">
+        <thead>
+          <tr>
+            <th>检测项</th>
+            <th>状态</th>
+            <th>对使用者的影响</th>
+            <th>得分</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in result.doc_items %}
+          <tr>
+            <td>{{ item.label }}</td>
+            <td>
+              <span class="status-text">{{ item.status_text }}</span>
+              {% if item.path %}<div class="muted tiny">{{ item.path }}</div>{% endif %}
+            </td>
+            <td>{{ item.impact }}</td>
+            <td>
+              {% if item.max_points %}
+                <span class="{% if item.points == 0 %}pts-bad{% else %}pts-ok{% endif %}">{{ item.points }} / {{ item.max_points }}</span>
+              {% else %}
+                <span class="pts-na">不计分</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  <!-- ============================================================
+       主要风险清单（可折叠，默认收起）
+  ============================================================ -->
+  <section class="section">
+    <div class="sec-mark">风险清单</div>
+    <button type="button" class="section-head" id="riskToggle" aria-expanded="false">
+      <span class="title">主要风险清单</span>
+      <span class="count">共 {{ result.risk_items|length }} 条</span>
+      {% if result.limited %}
+        <span class="sub">已读取 {{ result.file_count }} 个文件内的参考信息</span>
+      {% else %}
+        <span class="sub">高 {{ result.high_count }} / 中 {{ result.medium_count }} / 低 {{ result.low_count }}</span>
+      {% endif %}
+      <span class="arrow" id="riskArrow">▸ 点击展开</span>
+    </button>
+    <div class="risk-body" id="riskBody" style="display:none">
+    {% if result.risk_items %}
+    <div class="table-scroll">
+      <table class="risk-table">
+        <thead>
+          <tr>
+            <th>风险类型</th>
+            <th>风险等级</th>
+            <th>匹配文件路径</th>
+            <th>风险说明</th>
+            <th>整改建议</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in result.risk_items %}
+          <tr>
+            <td>{{ item.risk_type }}</td>
+            <td class="level">
+              {% if item.level == 'high' %}<span class="lv-high">高风险</span>
+              {% elif item.level == 'medium' %}<span class="lv-medium">中风险</span>
+              {% else %}<span class="lv-low">低风险</span>{% endif %}
+              <div class="muted tiny">{% if item.deduct %}扣 {{ item.deduct }} 分{% else %}不扣分{% endif %}</div>
+            </td>
+            <td class="path">
+              {{ item.location }}
+              {% if item.hit %}<span class="hit">命中：{{ item.hit }}</span>{% endif %}
+            </td>
+            <td>{{ item.desc }}</td>
+            <td>{{ item.advice }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="boundary">未发现 Windows 脚本、硬编码路径或敏感信息，风险项无需整改。</div>
+    {% endif %}
+    </div>
+  </section>
+
+  <!-- ============================================================
+       AI 接入建议（密钥按次传递，模型实时拉取）
+  ============================================================ -->
+  <section class="section" id="aiCard" data-context="{{ result.ai_context }}">
+    <div class="sec-mark">AI 接入建议</div>
+    <h2>AI 接入建议<span class="sub">由你选择厂商与模型，实时生成整改建议</span></h2>
+    <div class="panel">
+      <div class="ai-panel">
+        <div class="field">
+          <span>模型厂商</span>
+          <select id="aiVendor">
+            <option value="">请选择厂商</option>
+            {% for key, label in providers.items() %}
+            <option value="{{ key }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field" id="aiKeyWrap" style="display:none">
+          <span>API密钥</span>
+          <input type="password" id="aiKey" placeholder="sk-..." autocomplete="off">
+        </div>
+        <button type="button" id="aiLoadBtn" disabled>加载模型列表</button>
+        <div class="field">
+          <span>模型</span>
+          <select id="aiModel" disabled>
+            <option value="">请先加载模型列表</option>
+          </select>
+        </div>
+        <button type="button" id="aiBtn" disabled>生成AI接入建议</button>
+      </div>
+      <p class="note">模型清单由你的密钥实时拉取；API密钥仅临时用于本次请求，服务端不会留存密钥</p>
+      <div class="ai-hint" id="aiLoadMsg" style="display:none"></div>
+      <div class="ai-out" id="aiOut" style="display:none"></div>
+    </div>
+  </section>
+  {% endif %}
+
+  <footer>仅使用 GitHub REST contents API，不执行 git clone；只扫描仓库默认分支；匿名访问 api.github.com 每小时 60 次配额，切换 PAT 模式可提升配额。</footer>
+</div>
+
+<script>
+  (function () {
+    var patWrap = document.getElementById('patWrap');
+    var patInput = document.getElementById('pat');
+    var modeAnon = document.getElementById('mode_anonymous');
+    var modePat = document.getElementById('mode_pat');
+
+    function syncMode() {
+      var isPat = modePat && modePat.checked;
+      if (patWrap) { patWrap.style.display = isPat ? '' : 'none'; }
+      if (patInput) { patInput.disabled = !isPat; if (!isPat) { patInput.value = ''; } }
+    }
+    if (modeAnon) { modeAnon.addEventListener('change', syncMode); }
+    if (modePat) { modePat.addEventListener('change', syncMode); }
+    syncMode();
+
+    /* ---------------- 主要风险清单：折叠 ---------------- */
+    var riskToggle = document.getElementById('riskToggle');
+    var riskBody = document.getElementById('riskBody');
+    var riskArrow = document.getElementById('riskArrow');
+    if (riskToggle && riskBody) {
+      riskToggle.addEventListener('click', function () {
+        var isOpen = riskBody.style.display !== 'none';
+        riskBody.style.display = isOpen ? 'none' : '';
+        riskToggle.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+        if (riskArrow) {
+          riskArrow.textContent = isOpen ? '\u25b8 点击展开' : '\u25be 收起';
+        }
+      });
+    }
+
+    /* ---------------- AI 接入建议：密钥实时拉模型，按次生成 ---------------- */
+    var aiCard = document.getElementById('aiCard');
+    var aiVendor = document.getElementById('aiVendor');
+    var aiModel = document.getElementById('aiModel');
+    var aiKeyWrap = document.getElementById('aiKeyWrap');
+    var aiKey = document.getElementById('aiKey');
+    var aiLoadBtn = document.getElementById('aiLoadBtn');
+    var aiLoading = false;
+    var aiBtn = document.getElementById('aiBtn');
+    var aiOut = document.getElementById('aiOut');
+    var aiLoadMsg = document.getElementById('aiLoadMsg');
+
+    function showLoadMsg(text, isErr) {
+      if (!aiLoadMsg) { return; }
+      if (!text) { aiLoadMsg.style.display = 'none'; aiLoadMsg.textContent = ''; return; }
+      aiLoadMsg.style.display = '';
+      aiLoadMsg.textContent = text;
+      aiLoadMsg.className = 'ai-hint' + (isErr ? ' err' : '');
+    }
+
+    function clearModels(placeholder) {
+      if (!aiModel) { return; }
+      while (aiModel.options.length) { aiModel.remove(0); }
+      aiModel.add(new Option(placeholder || '请先加载模型列表', ''));
+      aiModel.disabled = true;
+    }
+
+    function syncAi() {
+      var vendor = aiVendor ? aiVendor.value : '';
+      var key = aiKey ? aiKey.value.trim() : '';
+      var model = aiModel ? aiModel.value : '';
+      if (aiKeyWrap) { aiKeyWrap.style.display = vendor ? '' : 'none'; }
+      if (aiKey) { aiKey.disabled = !vendor; }
+      if (aiLoadBtn) { aiLoadBtn.disabled = !(vendor && key) || aiLoading; }
+      if (aiBtn) { aiBtn.disabled = !(vendor && key && model) || aiLoading; }
+    }
+
+    function loadModels() {
+      var vendor = aiVendor ? aiVendor.value : '';
+      var key = aiKey ? aiKey.value.trim() : '';
+      if (!vendor || !key || aiLoading) { syncAi(); return; }
+      aiLoading = true;
+      aiLoadBtn.textContent = '加载中...';
+      clearModels('加载中...');
+      showLoadMsg('', false);
+      syncAi();
+      var body = new URLSearchParams();
+      body.append('vendor', vendor);
+      body.append('api_key', key);
+      fetch('/models', { method: 'POST', body: body })
+        .then(function (res) { return res.json(); })
+        .then(function (data) {
+          if (!aiModel) { return; }
+          if (data && data.status === 'ok' && data.models && data.models.length) {
+            while (aiModel.options.length) { aiModel.remove(0); }
+            aiModel.add(new Option('请选择模型', ''));
+            for (var i = 0; i < data.models.length; i++) {
+              var m = data.models[i];
+              var id = typeof m === 'string' ? m : (m && m.id) || '';
+              if (id) { aiModel.add(new Option(m.label || id, id)); }
+            }
+            aiModel.disabled = false;
+            showLoadMsg('已加载 ' + (data.models.length) + ' 个可用模型，请选择其中一个。', false);
+          } else {
+            clearModels('加载失败，请检查密钥或权限');
+            showLoadMsg((data && data.text) || '拉取模型列表失败。', true);
+          }
+        })
+        .catch(function () {
+          clearModels('加载失败，请重试');
+          showLoadMsg('请求失败，请检查网络后重试。', true);
+        })
+        .then(function () {
+          aiLoading = false;
+          aiLoadBtn.textContent = '加载模型列表';
+          syncAi();
+        });
+    }
+
+    if (aiVendor) {
+      aiVendor.addEventListener('change', function () {
+        if (aiKey) { aiKey.value = ''; }
+        clearModels('请先加载模型列表');
+        showLoadMsg('', false);
+        syncAi();
+      });
+    }
+    if (aiKey) {
+      aiKey.addEventListener('input', function () { clearModels('请先加载模型列表'); syncAi(); });
+      aiKey.addEventListener('blur', function () { loadModels(); });
+    }
+    if (aiModel) { aiModel.addEventListener('change', syncAi); }
+    if (aiLoadBtn) { aiLoadBtn.addEventListener('click', loadModels); }
+    clearModels('请先加载模型列表');
+    syncAi();
+
+    /* ---------------- AI 结果渲染：极简 Markdown（先转义，再只生成安全标签） ---------------- */
+    function escapeHtml(text) {
+      return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function inlineMd(text) {
+      // 入参已转义，这里只处理 **加粗**、`行内代码`、*斜体*，不产出任何用户可控标签
+      return text
+        .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    }
+
+    function renderMarkdown(raw) {
+      var src = String(raw || '');
+      var sourceTag = '';
+      var tagMatch = src.match(/^\s*【来源：[^】]*】/);
+      if (tagMatch) {
+        sourceTag = tagMatch[0].trim();
+        src = src.slice(tagMatch[0].length);
+      }
+      var lines = escapeHtml(src).replace(/\r\n/g, '\n').split('\n');
+      var html = '';
+      var listType = '';
+      var para = [];
+
+      function flushPara() {
+        if (para.length) {
+          html += '<p>' + inlineMd(para.join('<br>')) + '</p>';
+          para = [];
+        }
+      }
+      function closeList() {
+        if (listType) { html += '</' + listType + '>'; listType = ''; }
+      }
+      function openList(type) {
+        if (listType !== type) { closeList(); html += '<' + type + '>'; listType = type; }
+      }
+
+      for (var i = 0; i < lines.length; i++) {
+        var trimmed = lines[i].trim();
+        if (!trimmed) { flushPara(); closeList(); continue; }
+
+        var head = trimmed.match(/^(#{1,4})\s+(.*)$/);
+        if (head) {
+          flushPara(); closeList();
+          var level = head[1].length <= 2 ? 'h3' : 'h4';
+          html += '<' + level + '>' + inlineMd(head[2]) + '</' + level + '>';
+          continue;
+        }
+
+        var ul = trimmed.match(/^[-*•]\s+(.*)$/);
+        if (ul) { flushPara(); openList('ul'); html += '<li>' + inlineMd(ul[1]) + '</li>'; continue; }
+
+        var ol = trimmed.match(/^\d+[.、)]\s+(.*)$/);
+        if (ol) { flushPara(); openList('ol'); html += '<li>' + inlineMd(ol[1]) + '</li>'; continue; }
+
+        if (/^([-*_])\1{2,}$/.test(trimmed)) { flushPara(); closeList(); html += '<hr>'; continue; }
+
+        closeList();
+        para.push(trimmed);
+      }
+      flushPara();
+      closeList();
+
+      if (sourceTag) {
+        html = '<span class="ai-source">' + escapeHtml(sourceTag) + '</span>' + html;
+      }
+      return html;
+    }
+
+    if (aiBtn) {
+      aiBtn.addEventListener('click', function () {
+        var vendor = aiVendor ? aiVendor.value : '';
+        var model = aiModel ? aiModel.value : '';
+        var key = aiKey ? aiKey.value.trim() : '';
+        if (!vendor || !model || !key) { return; }
+        aiBtn.disabled = true;
+        aiBtn.textContent = '生成中...';
+        if (aiOut) {
+          aiOut.className = 'ai-out';
+          aiOut.style.display = '';
+          aiOut.textContent = '正在调用 ' + vendor + ' / ' + model + '，请稍候...';
+        }
+        var body = new URLSearchParams();
+        body.append('vendor', vendor);
+        body.append('model', model);
+        body.append('api_key', key);
+        body.append('context', aiCard ? (aiCard.getAttribute('data-context') || '') : '');
+        fetch('/advise', { method: 'POST', body: body })
+          .then(function (res) { return res.json(); })
+          .then(function (data) {
+            if (!aiOut) { return; }
+            if (data && data.status === 'ok') {
+              aiOut.className = 'ai-out md';
+              aiOut.innerHTML = renderMarkdown((data && data.text) || '');
+            } else {
+              aiOut.className = 'ai-out err';
+              aiOut.textContent = (data && data.text) || '未返回内容。';
+            }
+          })
+          .catch(function () {
+            if (!aiOut) { return; }
+            aiOut.textContent = '请求失败，请检查网络后重试。';
+            aiOut.className = 'ai-out err';
+          })
+          .then(function () {
+            aiBtn.textContent = '生成AI接入建议';
+            syncAi();
+          });
+      });
+    }
+
+    {% if result and not result.limited %}
+    var score = {{ result.total_score }};
+    var rest = Math.max(0, 100 - score);
+    var color = score >= 85 ? '#1a7f37' : (score >= 70 ? '#2c6bed' : (score >= 55 ? '#c77700' : '#d93025'));
+    var canvas = document.getElementById('scoreChart');
+    if (canvas && typeof Chart !== 'undefined') {
+      new Chart(canvas.getContext('2d'), {
+        type: 'doughnut',
+        data: {
+          labels: ['得分', '未得分'],
+          datasets: [{
+            data: [score, rest],
+            backgroundColor: [color, '#e9ecef'],
+            borderWidth: 0
+          }]
+        },
+        options: {
+          cutout: '72%',
+          responsive: false,
+          plugins: { legend: { display: false }, tooltip: { enabled: false } },
+          animation: { duration: 600 }
+        }
+      });
+    }
+    {% endif %}
+  })();
+</script>
+</body>
+</html>
+
